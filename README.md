@@ -1,2 +1,23 @@
-# load-balancer-security-review
-security review methodology for load balancers and application delivery controllers covering ssl offload, header handling and management planes
+# Load Balancer Security Review
+
+Load balancers and application delivery controllers are simultaneously the security control the application tier leans on and one of the most-compromised appliance classes in the industry. The review has to treat both truths seriously: does the LB tier strengthen what sits behind it, and is the appliance itself a liability? F5 BIG-IP's repeated emergency patch cycles alone justify the second question, and a decade of misrouted-pool finds justifies the first.
+
+## Start with the virtual server inventory, not the scan
+
+The single highest-yield action in any LB review is a complete inventory of virtual servers, pools, and their routes. Every shared ADC I have reviewed contained forgotten virtual servers: the old payment page still terminating TLS, a pool member pointing at an administration interface, a test vhost with `pool_test_legacy` whose members are production database servers. The forgotten-pool-pointing-at-an-admin-interface is the classic telco find, and it is invisible to external scanning when the vhost requires a specific Host header or client certificate that only the inventory reveals. Get the config export (client-provided, sanitized if secrets are present), parse it, and diff the virtual server list against what the application teams believe exists. The delta is the report.
+
+## TLS profiles and the offload question
+
+The LB terminates TLS for the estate, so its TLS profiles set the estate's floor. Review per-profile: protocol minimums, cipher suites, key exchange, and the client-certificate requirements where mTLS is claimed. Then follow the offload: what protects the LB-to- backend hop? Re-encryption with its own profile is the answer you want; plaintext HTTP from the ADC to the backend pool across a network segment the ADC does not control is a finding whose severity depends entirely on the segmentation review's answer about who can reach that segment. I have watched an internal compliance program certify "everything is TLS" while the ADC-to-backend hop crossed a partner interconnect in cleartext, because everyone audited the front door and nobody audited the middle.
+
+## Header handling and the scripting surface
+
+The LB rewrites requests, and rewrites are attack surface. Test X-Forwarded-For and client-IP handling: does the backend trust the ADC's inserted header, and can a client- supplied XFF survive into an access-control decision? Header insertion sanity (can injection through odd header casing or smuggling reach the backend?), Host-header pass- through behavior (a backend that routes on Host plus a vhost wildcard on the ADC is a routing confusion primitive), and the error-page behavior when pools fail (backend hostname and pool-name leakage). On shared, multi-tenant ADCs - which most telco and large-enterprise deployments are - do this one virtual server at a time with controlled requests, because a careless header-smuggling test against a shared device can affect every tenant on it, and that is an outage conversation you do not want to have.
+
+The scripting surface (iRules on F5, Lua on NGINX/OpenResty, expressions on NetScaler) is code review with an ADC accent: look for injection-prone string concatenation into redirects or headers, URI parsing done with regex, and complexity that nobody owns. An iRule that builds a redirect from an unvalidated Host or URI parameter is an open-redirect and header-injection primitive living on the security device itself, and it bypasses every downstream control because it executes before them.
+
+## Management plane and CVE currency
+
+The management interface review is where appliance findings concentrate: interface isolation (dedicated VLAN or at minimum an ACL - a management VIP reachable from the internet is an automatic critical), allowed source ranges, default and unused accounts, SNMP posture per the credential-hygiene playbook, and version currency correlated against the vendor PSIRT feeds (F5 K-pages, NetScaler bulletins) before any active testing, so your findings reflect what is actually exposed. The Appliance-as-CVE history (BIG-IP's remote code execution lineage, NetScaler's Bleed-adjacent session leaks) means a lagging version on an internet-facing ADC is a finding with a live exploit window, and the report should state the exposure window in days, not adjectives.
+
+Scope and authorization. LB review combines client-provided configuration exports with controlled active testing against designated virtual servers in agreed windows; multi- tenant ADC testing is coordinated with every tenant application owner, and management- plane testing is limited to source-range and exposure verification without authentication attempts against the appliance itself.
