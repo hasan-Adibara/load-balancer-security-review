@@ -1,0 +1,35 @@
+# Lab for load-balancer-security-review: an F5-style ADC standup you can
+# actually get. Two options; pick one.
+#
+# Option A (no license needed): nginx open source as the "ADC" stand-in.
+#   docker compose up -d          # nginx edge (80/443) + two backends + raw-echo
+#   docker compose exec edge nginx -s reload
+#   python3 ../v5-poc/load-balancer-security-review-poc.py ./nginx.conf
+#
+# Option B (real BIG-IP VE in your own lab): export the SCF config
+#   tmsh show sys config text > bigip.conf
+#   python3 ../v5-poc/load-balancer-security-review-poc.py bigip.conf
+#
+# The compose file (commented; enable to use Option A):
+#
+# services:
+#   edge:
+#     image: nginx:1.27
+#     ports: ["8080:80"]
+#     volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+#   backend1:
+#     image: hashicorp/http-echo
+#     command: ["-text=backend1", "-listen=:5678"]
+#   backend2:
+#     image: hashicorp/http-echo
+#     command: ["-text=backend2", "-listen=:5678"]
+#   echo:
+#     image: hashicorp/http-echo      # raw-echo listener for header differentials
+#     command: ["-text=echo", "-listen=:5678"]
+#
+# Lab exercises: (1) route /admin/* to backend2 with no WAF in the path and
+# confirm the POC flags the shadow path; (2) strip X-Forwarded-For at the
+# edge, re-add it in a location block, and confirm the differential catches
+# the rewrite; (3) bind the stub_status listener to a "DR" interface and
+# confirm the mgmt-exposure check fires. Re-run the POC after each fix --
+# it is the regression test for the config.
