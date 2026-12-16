@@ -123,13 +123,13 @@ Point it at a real `tmsh show sys config text` export and the same three checks 
 
 **Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
 
-## The senior layer
+## The senior view
 
-### Where it breaks at scale
+### The scale wall
 VIP configuration review is the entry ticket; the senior surface is *the load balancer as trust amplifier* — it terminates TLS, sees plaintext, makes routing decisions from headers, and caches or rewrites in ways the application team cannot observe. Every parser on the LB is half of a smuggling differential (see that discipline), and every header the LB injects is a trust decision the backend inherits. At scale you are auditing the LB as a security boundary that nobody's threat model owns.
 
-### The advanced variant
+### The harder version
 Three lines past config: *header-trust review* (which client-supplied headers survive to the backend and become identity — X-Forwarded-For as access control is still deployed in production), *health-check and failover behavior* (what an attacker gains by marking a backend dead — session stickiness dumping users onto a node they control, if they can get there), and *the management plane's network position* (the LB admin interface is often reachable from exactly the segment the LB is supposed to protect). The advanced test chains the LB into the attack path it was bought to prevent.
 
-### The hand-off
+### Related notes
 Parser-differential exploitation is `http-request-smuggling-notes`; header-trust abuse connects to `web-cache-poisoning-notes`; management-plane reachability testing pairs with `network-segmentation-review`.
